@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#004643">
+    <meta name="description" content="Baixe fotos, vídeos e GIFs de posts públicos do X em poucos passos.">
+    <title>BaixaGif — mídia pública do X</title>
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="/" aria-label="BaixaGif, página inicial">
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span>Baixa<span class="brand-light">Gif</span></span>
+        </a>
+        <nav class="header-actions" aria-label="Navegação principal">
+          <a class="how-link" href="#como-funciona">Como funciona</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Mudar para tema claro" aria-pressed="false">
+            <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.2A8.2 8.2 0 0 1 8.8 3.8 8.6 8.6 0 1 0 20.2 15.2Z"/></svg>
+            <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+          </button>
+        </nav>
+      </header>
+
+      <main id="conteudo">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> Para posts públicos do X</div>
+          <h1 id="hero-title">Sua mídia.<br><span>Do jeito que precisa.</span></h1>
+          <p class="hero-copy">Cole o link de um post, confira a prévia e baixe a foto, o vídeo ou o GIF.</p>
+
+          <form class="link-form" id="link-form" novalidate>
+            <label class="field-label" for="post-url">Link do post</label>
+            <div class="input-row">
+              <div class="input-wrap">
+                <svg class="link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4.95 4.95 0 0 0 7 .1l2-2a4.95 4.95 0 0 0-7-7l-1.15 1.15M13.5 10.5a4.95 4.95 0 0 0-7-.1l-2 2a4.95 4.95 0 0 0 7 7l1.15-1.15"/></svg>
+                <input id="post-url" name="url" type="url" inputmode="url" autocomplete="url" placeholder="https://x.com/usuario/status/..." aria-describedby="privacy-note status-message" required>
+                <button class="clear-input" id="clear-input" type="button" aria-label="Limpar link" hidden>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+                </button>
+              </div>
+              <button class="submit-button" id="submit-button" type="submit">
+                <span class="button-label">Baixar</span>
+                <svg class="button-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="form-meta">
+              <p id="privacy-note" class="privacy-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8V6a4 4 0 1 1 8 0v2m-9 0h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><path d="M10 11v3"/></svg> Sem login. Sem senha. Só links públicos.</p>
+              <p id="status-message" class="status-message" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </section>
+
+        <!-- ESPAÇO DE ANÚNCIO ADSENSE -->
+        <aside class="ad-space ad-under-form" aria-label="Espaço reservado para anúncio">
+          <span>Publicidade</span>
+        </aside>
+
+        <section class="result-section" id="result-section" aria-live="polite" hidden>
+          <div class="section-heading">
+            <div>
+              <p class="section-kicker">Resultado</p>
+              <h2>Prévia da publicação</h2>
+            </div>
+            <span class="post-public-label"><span></span> Post público</span>
+          </div>
+          <article class="post-card" id="post-card">
+            <header class="post-header">
+              <div class="post-author-mark" id="post-author-mark" aria-hidden="true">B</div>
+              <div class="post-author">
+                <strong id="post-author-name">Autor do post</strong>
+                <span id="post-author-handle"></span>
+              </div>
+              <span class="post-tag">X</span>
+            </header>
+            <p class="post-copy" id="post-copy"></p>
+            <div class="media-grid" id="media-grid"></div>
+          </article>
+        </section>
+
+        <!-- ESPAÇO DE ANÚNCIO ADSENSE -->
+        <aside class="ad-space ad-under-result" aria-label="Espaço reservado para anúncio">
+          <span>Publicidade</span>
+        </aside>
+
+        <section class="how-section" id="como-funciona" aria-labelledby="how-title">
+          <div class="how-heading">
+            <p class="section-kicker">Rápido e direto</p>
+            <h2 id="how-title">Como funciona</h2>
+          </div>
+          <ol class="steps-list">
+            <li><span class="step-number">01</span><div><h3>Cole o link</h3><p>Use o endereço de um post público no X.</p></div></li>
+            <li><span class="step-number">02</span><div><h3>Confira a prévia</h3><p>Veja a mídia encontrada antes de baixar.</p></div></li>
+            <li><span class="step-number">03</span><div><h3>Escolha o formato</h3><p>Baixe MP4, GIF convertido ou foto original.</p></div></li>
+          </ol>
+        </section>
+
+        <p class="rights-note"><span class="rights-mark" aria-hidden="true">i</span> Use as mídias com respeito aos direitos de quem publicou.</p>
+      </main>
+
+      <!-- ESPAÇO DE ANÚNCIO ADSENSE -->
+      <aside class="ad-space ad-in-footer" aria-label="Espaço reservado para anúncio"><span>Publicidade</span></aside>
+
+      <footer class="rodape-gertekne">
+        <div class="rodape-coluna">
+          <div class="rodape-marca">
+            <img src="img/logo-gertekne.png" alt="Gertekne" class="rodape-logo">
+            <strong>BaixaGif</strong>
+          </div>
+          <p>© 2026 – João Pedro. Desenvolvido com dedicação</p>
+        </div>
+        <div class="rodape-coluna">
+          <h4>Contatos</h4>
+          <p>joaopedroo.dev@protonmail.com</p>
+        </div>
+        <div class="rodape-coluna">
+          <h4>Links sociais</h4>
+          <p class="rodape-links">
+            <a href="https://joaopedrooliveira.vercel.app" target="_blank" rel="noopener" aria-label="Site">Site</a>
+            <a href="https://github.com/jpedrooliveira-dl" target="_blank" rel="noopener" aria-label="GitHub">GitHub</a>
+            <a href="https://www.instagram.com/joaopedroodl/" target="_blank" rel="noopener" aria-label="Instagram">Instagram</a>
+            <a href="https://x.com/Joaopedro26dev" target="_blank" rel="noopener" aria-label="X">X</a>
+          </p>
+        </div>
+        <div class="rodape-coluna">
+          <h4>Atualização</h4>
+          <p>Última atualização em 29/12/2026</p>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
