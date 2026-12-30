@@ -8,7 +8,7 @@ Os vídeos são entregues em MP4 compatível com a galeria do celular, inclusive
 
 ## Como rodar
 
-Requisitos: Node.js 20 ou superior e ffmpeg/ffprobe no PATH.
+Requisitos: Node.js 24.x. `ffmpeg` e `ffprobe` habilitam a normalização para MP4 H.264/AAC e a conversão para GIF. Se alguma ferramenta não estiver instalada, o servidor registra um aviso e entrega o vídeo original sem conversão.
 
 ```bash
 npm install
@@ -21,7 +21,7 @@ Testes: npm test
 
 ## Deploy
 
-O repositório inclui um Dockerfile com ffmpeg, pronto para deploy gratuito no Render como Web Service Docker, instância Free.
+O Dockerfile usa Node 24 e instala ffmpeg/ffprobe. No Cloud Run, ele permite a conversão de mídia; se o serviço for iniciado sem essas ferramentas, o download de vídeo continua disponível no formato original e o servidor registra o fallback no log.
 
 ## Como funciona
 

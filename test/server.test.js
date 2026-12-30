@@ -166,6 +166,32 @@ test('download route rejects remote hosts before making a request', async () => 
   });
 });
 
+test('MP4 route falls back to the untouched source when ffmpeg or ffprobe is unavailable', async () => {
+  const original = Buffer.from('original-source-bytes');
+  const messages = [];
+  const app = createApp({
+    fetchImpl: async () => new Response(original, { headers: { 'Content-Type': 'video/webm' } }),
+    ffmpegCommand: 'baixagif-test-missing-ffmpeg',
+    ffprobeCommand: 'baixagif-test-missing-ffprobe',
+    logger: { warn: (message) => messages.push(message) }
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const params = new URLSearchParams({
+      url: 'https://video.twimg.com/ext_tw_video/test/original.webm',
+      kind: 'mp4'
+    });
+    const response = await fetch(`${baseUrl}/api/download?${params}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'video/webm');
+    assert.match(response.headers.get('content-disposition'), /attachment; filename=baixagif-video\.webm/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), original);
+  });
+
+  assert.equal(messages.length, 1);
+  assert.match(messages[0], /enviando o vídeo original sem conversão/);
+});
+
 test('server serves the HTML, CSS, and JavaScript frontend files', async () => {
   const app = createApp();
   await withServer(app, async (baseUrl) => {

@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
@@ -74,6 +74,27 @@ function safeVideoSourceUrl(value) {
 
 function isVideoSourceUrl(value) {
   try { safeVideoSourceUrl(value); return true; } catch { return false; }
+}
+
+function hasMediaCommand(command) {
+  const result = spawnSync(command, ['-version'], { stdio: 'ignore' });
+  return !result.error && result.status === 0;
+}
+
+function originalVideoDetails(mediaUrl, sourceContentType) {
+  const extensionTypes = {
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.m4v': 'video/x-m4v',
+    '.mkv': 'video/x-matroska'
+  };
+  const urlExtension = path.extname(safeVideoSourceUrl(mediaUrl).pathname).toLowerCase();
+  const sourceType = String(sourceContentType || '').split(';')[0].trim().toLowerCase();
+  const extensionByType = Object.fromEntries(Object.entries(extensionTypes).map(([extension, type]) => [type, extension]));
+  const extension = extensionTypes[urlExtension] ? urlExtension : (extensionByType[sourceType] || '.mp4');
+  const contentType = /^video\/[a-z0-9.+-]+$/.test(sourceType) ? sourceType : (extensionTypes[extension] || 'application/octet-stream');
+  return { fileName: `baixagif-video${extension}`, contentType };
 }
 
 function bestMp4(item) {
@@ -277,7 +298,7 @@ async function ensureMobileCompatibleMp4(ffmpegCommand, ffprobeCommand, inputPat
   return 'transcoded';
 }
 
-function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffprobeCommand = 'ffprobe' } = {}) {
+function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffprobeCommand = 'ffprobe', logger = console } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20kb' }));
@@ -347,6 +368,23 @@ function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffp
     }
 
     if (kind === 'mp4') {
+      const missingTools = [ffmpegCommand, ffprobeCommand].filter((command) => !hasMediaCommand(command));
+      if (missingTools.length) {
+        logger.warn(`[BaixaGif] ${missingTools.join(' e ')} não encontrado(s); enviando o vídeo original sem conversão.`);
+        try {
+          const upstream = await fetchTrustedMedia(mediaUrl, fetchImpl);
+          const details = originalVideoDetails(mediaUrl, upstream.headers.get('content-type'));
+          res.attachment(details.fileName);
+          res.setHeader('Content-Type', details.contentType);
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          Readable.fromWeb(upstream.body).pipe(res);
+        } catch {
+          if (!res.headersSent) res.status(502).json({ error: 'Não foi possível baixar esse vídeo agora. Tente novamente.' });
+          else res.destroy();
+        }
+        return undefined;
+      }
+
       const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'baixagif-mp4-'));
       const inputPath = path.join(directory, 'origem.bin');
       const outputPath = path.join(directory, 'baixagif-video.mp4');
