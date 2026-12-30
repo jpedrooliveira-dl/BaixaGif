@@ -198,7 +198,7 @@ test('server serves the HTML, CSS, and JavaScript frontend files', async () => {
     const page = await fetch(`${baseUrl}/`);
     const html = await page.text();
     assert.match(html, /src="img\/logo-gertekne\.png"/);
-    assert.match(html, /Última atualização em 29\/12\/2026/);
+    assert.match(html, /Última atualização em 30\/12\/2026/);
 
     for (const [route, expectedType] of [
       ['/', 'text/html'],
@@ -212,6 +212,48 @@ test('server serves the HTML, CSS, and JavaScript frontend files', async () => {
       assert.ok(response.headers.get('content-type').includes(expectedType), `${route} should use ${expectedType}`);
     }
   });
+});
+
+test('all pages use consistent footer links, safe external links, and visible contact email behavior', () => {
+  const pageFiles = [
+    'index.html',
+    'como-funciona.html',
+    'contato.html',
+    'privacidade.html',
+    'sobre.html',
+    'termos.html'
+  ];
+  const expectedFooterLinks = ['/sobre', '/como-funciona', '/privacidade', '/termos', '/contato'];
+
+  for (const file of pageFiles) {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8');
+    const footer = html.match(/<footer class="rodape-gertekne">[\s\S]*?<\/footer>/)?.[0];
+    assert.ok(footer, `${file} should have the Gertekne footer`);
+    assert.match(footer, /Última atualização em 30\/12\/2026/, `${file} should show the current footer date`);
+
+    const footerLinks = [...footer.matchAll(/<a\b[^>]*href="(\/[^\"]*)"[^>]*>/g)].map((match) => match[1]);
+    assert.deepEqual(footerLinks, expectedFooterLinks, `${file} should keep all internal footer links in the same tab`);
+
+    for (const anchor of html.matchAll(/<a\b([^>]*)>/g)) {
+      const attributes = anchor[1];
+      const href = attributes.match(/\bhref="([^"]+)"/)?.[1] ?? '';
+      if (href.startsWith('/') || href.startsWith('#')) {
+        assert.doesNotMatch(attributes, /\btarget=/, `${file} internal link ${href} should not set a target`);
+      }
+      if (href.startsWith('https://')) {
+        assert.match(attributes, /\btarget="_blank"/, `${file} external link ${href} should open in a new tab`);
+        assert.match(attributes, /\brel="noopener noreferrer"/, `${file} external link ${href} should be isolated`);
+      }
+    }
+  }
+
+  const contactHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'contato.html'), 'utf8');
+  assert.match(contactHtml, /href="mailto:joaopedroo\.dev@protonmail\.com"/);
+  assert.match(contactHtml, /Abre o aplicativo de e-mail\./);
+
+  const stylesheet = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(stylesheet, /\.rodape-paginas a[^\{]*\{[^}]*min-height:\s*44px/s);
+  assert.match(stylesheet, /:focus-visible\s*\{[^}]*outline:\s*3px/s);
 });
 
 const ffmpegAvailable = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
