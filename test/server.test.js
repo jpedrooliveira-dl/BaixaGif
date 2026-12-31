@@ -198,12 +198,14 @@ test('server serves the HTML, CSS, and JavaScript frontend files', async () => {
     const page = await fetch(`${baseUrl}/`);
     const html = await page.text();
     assert.match(html, /src="img\/logo-gertekne\.png"/);
-    assert.match(html, /Última atualização em 30\/12\/2026/);
+    assert.match(html, /<time id="ultima-atualizacao" datetime="2026-12-30">30\/12\/2026<\/time>/);
+    assert.match(html, /<script src="\/ultima-atualizacao\.js" defer><\/script>/);
 
     for (const [route, expectedType] of [
       ['/', 'text/html'],
       ['/styles.css', 'text/css'],
       ['/app.js', 'javascript'],
+      ['/ultima-atualizacao.js', 'javascript'],
       ['/assets/icon.svg', 'image/svg+xml'],
       ['/img/logo-gertekne.png', 'image/png']
     ]) {
@@ -229,7 +231,8 @@ test('all pages use consistent footer links, safe external links, and visible co
     const html = fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8');
     const footer = html.match(/<footer class="rodape-gertekne">[\s\S]*?<\/footer>/)?.[0];
     assert.ok(footer, `${file} should have the Gertekne footer`);
-    assert.match(footer, /Última atualização em 30\/12\/2026/, `${file} should show the current footer date`);
+    assert.match(footer, /Última atualização em <time id="ultima-atualizacao" datetime="2026-12-30">30\/12\/2026<\/time>/, `${file} should keep the fallback date inside the footer element filled by JavaScript`);
+    assert.match(html, /<script src="\/ultima-atualizacao\.js" defer><\/script>/, `${file} should load the script that updates the footer date`);
 
     const footerLinks = [...footer.matchAll(/<a\b[^>]*href="(\/[^\"]*)"[^>]*>/g)].map((match) => match[1]);
     assert.deepEqual(footerLinks, expectedFooterLinks, `${file} should keep all internal footer links in the same tab`);
@@ -254,6 +257,112 @@ test('all pages use consistent footer links, safe external links, and visible co
   const stylesheet = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
   assert.match(stylesheet, /\.rodape-paginas a[^\{]*\{[^}]*min-height:\s*44px/s);
   assert.match(stylesheet, /:focus-visible\s*\{[^}]*outline:\s*3px/s);
+});
+
+test('last update route returns the GitHub commit date and caches it for one hour', async () => {
+  const calls = [];
+  let clock = Date.parse('2026-12-31T12:00:00Z');
+  const app = createApp({
+    now: () => clock,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return Response.json({
+        commit: {
+          committer: { date: '2026-12-31T09:15:00Z' },
+          author: { date: '2026-12-30T23:00:00Z' }
+        }
+      });
+    }
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const first = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { data: '2026-12-31', fonte: 'github' });
+    assert.equal(calls.length, 1);
+
+    const second = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.deepEqual(await second.json(), { data: '2026-12-31', fonte: 'github' });
+    assert.equal(calls.length, 1, 'should use the cache within one hour');
+
+    clock += 60 * 60 * 1000 - 1;
+    await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.equal(calls.length, 1, 'cache should still be valid just before one hour');
+
+    clock += 1;
+    const third = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.deepEqual(await third.json(), { data: '2026-12-31', fonte: 'github' });
+    assert.equal(calls.length, 2, 'cache should expire after one hour');
+  });
+
+  assert.equal(calls[0].url, 'https://api.github.com/repos/jpedrooliveira-dl/BaixaGif/commits/main');
+  assert.equal(calls[0].options.headers['User-Agent'], 'BaixaGif/1.0');
+  const headerNames = Object.keys(calls[0].options.headers).map((name) => name.toLowerCase());
+  assert.ok(!headerNames.includes('authorization'), 'should not send any token');
+});
+
+test('last update route falls back to the fixed footer date when GitHub fails and retries later', async () => {
+  const warnings = [];
+  const failures = [
+    async () => { throw new Error('rede indisponível'); },
+    async () => Response.json({ message: 'limite de requisições' }, { status: 403 }),
+    async () => new Response('<html>erro</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }),
+    async () => Response.json({ commit: {} })
+  ];
+
+  for (const fetchImpl of failures) {
+    const app = createApp({ fetchImpl, logger: { warn: (message) => warnings.push(message) } });
+    await withServer(app, async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { data: '2026-12-30', fonte: 'reserva' });
+    });
+  }
+  assert.equal(warnings.length, failures.length);
+
+  let attempts = 0;
+  const recoveringApp = createApp({
+    logger: { warn: () => {} },
+    fetchImpl: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('falha temporária');
+      return Response.json({ commit: { committer: { date: '2026-12-31T09:15:00Z' } } });
+    }
+  });
+  await withServer(recoveringApp, async (baseUrl) => {
+    const fallback = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.deepEqual(await fallback.json(), { data: '2026-12-30', fonte: 'reserva' });
+    const recovered = await fetch(`${baseUrl}/api/ultima-atualizacao`);
+    assert.deepEqual(await recovered.json(), { data: '2026-12-31', fonte: 'github' });
+  });
+  assert.equal(attempts, 2);
+});
+
+test('last update route shares one GitHub request between simultaneous cache misses', async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const app = createApp({
+    fetchImpl: async () => {
+      calls += 1;
+      await gate;
+      return Response.json({ commit: { author: { date: '2026-12-31T03:00:00Z' } } });
+    }
+  });
+
+  await withServer(app, async (baseUrl) => {
+    const first = fetch(`${baseUrl}/api/ultima-atualizacao`).then((response) => response.json());
+    const second = fetch(`${baseUrl}/api/ultima-atualizacao`).then((response) => response.json());
+    while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    const payloads = await Promise.all([first, second]);
+    assert.deepEqual(payloads, [
+      { data: '2026-12-31', fonte: 'github' },
+      { data: '2026-12-31', fonte: 'github' }
+    ]);
+  });
+  assert.equal(calls, 1);
 });
 
 const ffmpegAvailable = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;

@@ -15,6 +15,9 @@ const X_HOSTS = new Set(['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'w
 const MEDIA_HOSTS = new Set(['pbs.twimg.com', 'video.twimg.com']);
 const MAX_GIF_INPUT_BYTES = 120 * 1024 * 1024;
 const MAX_VIDEO_INPUT_BYTES = 512 * 1024 * 1024;
+const LAST_COMMIT_URL = 'https://api.github.com/repos/jpedrooliveira-dl/BaixaGif/commits/main';
+const LAST_UPDATE_FALLBACK = '2026-12-30';
+const LAST_UPDATE_CACHE_TTL_MS = 60 * 60 * 1000;
 
 class InvalidPostUrlError extends Error {}
 class InvalidMediaUrlError extends Error {}
@@ -298,8 +301,17 @@ async function ensureMobileCompatibleMp4(ffmpegCommand, ffprobeCommand, inputPat
   return 'transcoded';
 }
 
-function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffprobeCommand = 'ffprobe', logger = console } = {}) {
+function lastCommitDate(payload) {
+  const commit = payload && payload.commit;
+  const rawDate = commit && ((commit.committer && commit.committer.date) || (commit.author && commit.author.date));
+  const timestamp = Date.parse(rawDate);
+  if (!Number.isFinite(timestamp)) return null;
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffprobeCommand = 'ffprobe', logger = console, now = Date.now } = {}) {
   const app = express();
+  const lastUpdate = { data: null, expiresAt: 0, pending: null };
   app.disable('x-powered-by');
   app.use(express.json({ limit: '20kb' }));
   app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
@@ -456,6 +468,35 @@ function createApp({ fetchImpl = globalThis.fetch, ffmpegCommand = 'ffmpeg', ffp
         return res.status(413).json({ error: 'Esse vídeo é grande demais para converter em GIF (limite de 120 MB).' });
       }
       return res.status(502).json({ error: 'Não foi possível converter esse vídeo em GIF. Tente baixar o MP4.' });
+    }
+  });
+
+  async function fetchLastCommitDate() {
+    const response = await fetchImpl(LAST_COMMIT_URL, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BaixaGif/1.0' },
+      signal: AbortSignal.timeout(5_000)
+    });
+    if (!response.ok) throw new Error(`GitHub respondeu ${response.status}`);
+    const date = lastCommitDate(await response.json());
+    if (!date) throw new Error('resposta sem data de commit válida');
+    return date;
+  }
+
+  app.get('/api/ultima-atualizacao', async (req, res) => {
+    if (lastUpdate.data && now() < lastUpdate.expiresAt) {
+      return res.json({ data: lastUpdate.data, fonte: 'github' });
+    }
+    try {
+      if (!lastUpdate.pending) {
+        lastUpdate.pending = fetchLastCommitDate().finally(() => { lastUpdate.pending = null; });
+      }
+      const date = await lastUpdate.pending;
+      lastUpdate.data = date;
+      lastUpdate.expiresAt = now() + LAST_UPDATE_CACHE_TTL_MS;
+      return res.json({ data: date, fonte: 'github' });
+    } catch (error) {
+      if (logger && typeof logger.warn === 'function') logger.warn(`[BaixaGif] Não foi possível buscar a data do último commit: ${error.message}`);
+      return res.json({ data: LAST_UPDATE_FALLBACK, fonte: 'reserva' });
     }
   });
 
